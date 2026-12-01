@@ -34,15 +34,18 @@ export interface ReactionState {
   readonly ignoredTaps: number;
 }
 
-/** What the screen should show at clock time `t`. */
+/** What the screen should show at clock time `t`. `round` counts from 0. */
 export type ReactionPhase =
   | { readonly kind: 'wait'; readonly round: number }
   | { readonly kind: 'go'; readonly round: number; readonly signalAt: number }
   | {
+      /** Pause after a round, the last one included, showing its time. */
       readonly kind: 'result';
+      /** The round that just ended. */
       readonly round: number;
       readonly lastResult: number;
       readonly lastOutcome: RoundOutcome;
+      /** When the next round starts, or the game ends after the last one. */
       readonly nextRoundAt: number;
     }
   | { readonly kind: 'finished' };
@@ -145,17 +148,17 @@ export const reactionGame: GameDefinition<ReactionState, ReactionAction> = {
 /** Pure view helper for the UI: the phase to draw at clock time `t`. */
 export function reactionPhaseAt(s: ReactionState, t: number): ReactionPhase {
   const state = advance(s, t);
-  if (isOver(state)) return { kind: 'finished' };
-  if (t < state.roundStart) {
-    const last = state.results.length - 1;
+  const last = state.results.length - 1;
+  if (last >= 0 && t < state.roundStart) {
     return {
       kind: 'result',
-      round: state.round,
+      round: last,
       lastResult: state.results[last] ?? REACTION.maxReactionMs,
       lastOutcome: state.outcomes[last] ?? 'miss',
       nextRoundAt: state.roundStart,
     };
   }
+  if (isOver(state)) return { kind: 'finished' };
   const at = signalAt(state);
   if (t < at) return { kind: 'wait', round: state.round };
   return { kind: 'go', round: state.round, signalAt: at };

@@ -11,10 +11,19 @@ import { RedisRankStore } from '../src/services/redis-rank-store';
 /**
  * Runs against real Redis and Postgres when TEST_REDIS_URL and
  * TEST_DATABASE_URL are set (CI provides both). Skipped otherwise.
+ * The Postgres suite rebuilds the schema, so it only accepts a database
+ * whose name ends in _test. The Redis suite only touches its own key.
  */
 const redisUrl = process.env.TEST_REDIS_URL;
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const DAY = '2026-12-01';
+/** A day no real leaderboard uses. */
+const DAY = '2000-01-01';
+
+if (databaseUrl && !new URL(databaseUrl).pathname.endsWith('_test')) {
+  throw new Error(
+    'TEST_DATABASE_URL must name a database ending in _test: the tests drop its schema.',
+  );
+}
 
 describe.skipIf(!redisUrl)('RedisRankStore on real Redis', () => {
   let redis: Redis;
@@ -22,11 +31,12 @@ describe.skipIf(!redisUrl)('RedisRankStore on real Redis', () => {
 
   beforeAll(async () => {
     redis = new Redis(redisUrl as string);
-    await redis.flushdb();
     boards = new Leaderboards(new RedisRankStore(redis));
+    await redis.del(boards.key(reactionGame, DAY));
   });
 
   afterAll(async () => {
+    await redis.del(boards.key(reactionGame, DAY));
     await redis.quit();
   });
 

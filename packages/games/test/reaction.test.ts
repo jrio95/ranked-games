@@ -89,7 +89,7 @@ describe('reaction game', () => {
     const tapped = reactionGame.apply(state, { t: signal + 250, a: 'tap' });
     expect(reactionPhaseAt(tapped, signal + 260)).toEqual({
       kind: 'result',
-      round: 1,
+      round: 0,
       lastResult: 250,
       lastOutcome: 'hit',
       nextRoundAt: signal + 250 + REACTION.interstitialMs,
@@ -97,6 +97,19 @@ describe('reaction game', () => {
     expect(reactionPhaseAt(tapped, reactionGame.limits.maxDurationMs)).toEqual({
       kind: 'finished',
     });
+  });
+
+  it('shows the last round before the game ends', () => {
+    const { state, inputs } = playWithReactions(SEED, [250, 260, 270, 280, 290]);
+    const lastTap = inputs.at(-1)?.t ?? 0;
+    expect(reactionGame.isFinished(state)).toBe(true);
+    expect(reactionPhaseAt(state, lastTap + 1)).toMatchObject({
+      kind: 'result',
+      round: REACTION.rounds - 1,
+      lastResult: 290,
+      nextRoundAt: lastTap + REACTION.interstitialMs,
+    });
+    expect(reactionPhaseAt(state, lastTap + REACTION.interstitialMs)).toEqual({ kind: 'finished' });
   });
 
   it('replays to the same score the device computed, for any taps', () => {

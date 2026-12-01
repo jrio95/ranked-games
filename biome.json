@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/drizzle", "!**/.expo", "!**/dist"]
+    "includes": ["**", "!**/drizzle", "!**/.expo", "!**/dist", "!apps/mobile/assets"]
   },
   "formatter": {
     "enabled": true,
@@ -24,7 +24,15 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "correctness": {
+        "noReactNativeRawText": {
+          "level": "error",
+          "options": {
+            "skip": ["AppText"]
+          }
+        }
+      }
     }
   },
   "assist": {
