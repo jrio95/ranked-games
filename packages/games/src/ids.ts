@@ -1,5 +1,5 @@
 /** Every game the platform knows. Add new ids here first. */
-export const GAME_IDS = ['reaction'] as const;
+export const GAME_IDS = ['reaction', 'dodge'] as const;
 
 export type GameId = (typeof GAME_IDS)[number];
 

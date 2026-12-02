@@ -29,6 +29,13 @@ Run lint and typecheck before declaring any task done.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
+## Real-time games
+
+- Run the game loop on the UI thread: `useFrameCallback` (Reanimated) for the clock and the rules, Gesture Handler worklets for input, and Skia `createPicture` inside `useDerivedValue` for drawing. React renders only the HUD and the screens around the game. `src/features/dodge/` is the reference.
+- Game rules live in `@ranked/games` as `'worklet'` functions on a fixed tick, so the server replay gives the same score. Never decide an outcome from frame timing.
+- Route Skia screens through `skiaLazy` and `SkiaGate` (`src/components/SkiaGate`), exported from `src/features/skia-screens.ts`. On the web this loads CanvasKit only when needed and keeps Skia out of the bundle every page downloads.
+- Measure a new game with the stats shown after each game and with the in-app performance test (`/bench`).
+
 ## Building with EAS
 
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.

@@ -4,16 +4,17 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
-    "dev": "expo start",
+    "dev": "node scripts/copy-canvaskit.mjs && expo start",
     "ios": "expo start --ios",
     "android": "expo start --android",
-    "web": "expo start --web",
-    "build": "expo export --platform web && node scripts/copy-404.mjs",
+    "web": "node scripts/copy-canvaskit.mjs && expo start --web",
+    "build": "node scripts/copy-canvaskit.mjs && expo export --platform web && node scripts/copy-404.mjs",
     "typecheck": "tsc --noEmit",
     "doctor": "expo-doctor"
   },
   "dependencies": {
     "@ranked/games": "workspace:*",
+    "@shopify/react-native-skia": "2.14.0",
     "expo": "~58.1.0",
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.22",

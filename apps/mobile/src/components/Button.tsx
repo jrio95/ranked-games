@@ -8,6 +8,8 @@ export interface ButtonProps {
   onPress: () => void;
   variant?: 'primary' | 'secondary';
   disabled?: boolean;
+  /** Spoken name, when the visible label alone is ambiguous. Defaults to the label. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
 }
 
@@ -16,13 +18,14 @@ export function Button({
   onPress,
   variant = 'primary',
   disabled,
+  accessibilityLabel,
   accessibilityHint,
 }: ButtonProps) {
   const primary = variant === 'primary';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       disabled={disabled}
