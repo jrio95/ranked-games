@@ -1,5 +1,16 @@
 export { dayKey, msUntilNextDay } from './day';
 export {
+  answerMs,
+  DIGITS,
+  type DigitsAction,
+  type DigitsPhase,
+  type DigitsState,
+  digitsGame,
+  digitsNumbers,
+  digitsPhaseAt,
+  showMs,
+} from './games/digits';
+export {
   createDodgeSim,
   DODGE,
   DODGE_STRIDE,
@@ -17,6 +28,16 @@ export {
   obstacleX,
   obstacleY,
 } from './games/dodge';
+export {
+  MATH,
+  type MathAction,
+  type MathOp,
+  type MathProblem,
+  type MathState,
+  mathGame,
+  mathProblems,
+  mathText,
+} from './games/math';
 export {
   REACTION,
   type ReactionAction,
