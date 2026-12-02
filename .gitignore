@@ -33,3 +33,6 @@ android/
 *.pem
 npm-debug.log*
 pnpm-debug.log*
+
+# Copied from the installed Skia by scripts/copy-canvaskit.mjs
+apps/mobile/public/canvaskit.wasm

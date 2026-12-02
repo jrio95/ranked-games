@@ -1,5 +1,23 @@
 export { dayKey, msUntilNextDay } from './day';
 export {
+  createDodgeSim,
+  DODGE,
+  DODGE_STRIDE,
+  type DodgeAction,
+  type DodgeSchedule,
+  type DodgeSim,
+  type DodgeState,
+  dodgeGame,
+  dodgeHitAt,
+  dodgeIsOver,
+  dodgeRun,
+  dodgeSchedule,
+  dodgeScore,
+  firstVisible,
+  obstacleX,
+  obstacleY,
+} from './games/dodge';
+export {
   REACTION,
   type ReactionAction,
   type ReactionPhase,

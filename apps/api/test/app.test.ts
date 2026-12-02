@@ -42,7 +42,10 @@ describe('API', () => {
   it('lists the games', async () => {
     const res = await setup().app.request('/v1/games');
     expect(await res.json()).toEqual({
-      games: [{ id: 'reaction', version: 1, scoreOrder: 'asc', scoreUnit: 'ms' }],
+      games: [
+        { id: 'reaction', version: 1, scoreOrder: 'asc', scoreUnit: 'ms' },
+        { id: 'dodge', version: 1, scoreOrder: 'desc', scoreUnit: 'ms' },
+      ],
     });
   });
 

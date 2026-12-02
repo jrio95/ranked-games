@@ -6,13 +6,13 @@ Una sola base de código para iOS, Android y web.
 
 ## Estado
 
-Fase 0, los cimientos. Ya hay motor de juegos compartido, API de rankings diarios y app con el juego Reflejos en modo práctica. Las cuentas y las partidas puntuables llegan en la fase 1.
+Fase 0, los cimientos. Ya hay motor de juegos compartido, API de rankings diarios y app con dos juegos en modo práctica: Reflejos y Esquiva. Las cuentas y las partidas puntuables llegan en la fase 1.
 
 ## Stack
 
 | Parte                   | Tecnología                                                                                      |
 | ----------------------- | ----------------------------------------------------------------------------------------------- |
-| App (iOS, Android, web) | Expo SDK 58 (React Native 0.88, React 19), Expo Router, Reanimated 4, Gesture Handler 3         |
+| App (iOS, Android, web) | Expo SDK 58 (React Native 0.88, React 19), Expo Router, Reanimated 4, Gesture Handler 3, Skia 2 |
 | API                     | Hono sobre Node 24, Drizzle ORM, Postgres 18, Redis 8                                           |
 | Código compartido       | `packages/games` (motor de juegos determinista) y `packages/contracts` (esquemas zod de la API) |
 | Herramientas            | TypeScript 6, pnpm workspaces, Turborepo, Biome, Vitest, fast-check                             |
@@ -39,6 +39,19 @@ El diseño, que se completa en la fase 1:
 2. La semilla del día sale de un HMAC con un secreto del servidor. Todos juegan el mismo reto.
 3. La app envía la lista de toques con su tiempo. El servidor repite la partida con el mismo motor y calcula la puntuación él mismo.
 4. El intento se gasta al empezar la partida, no al terminarla.
+
+## Rendimiento de los juegos
+
+Los juegos en tiempo real, como Esquiva, no pasan por React mientras se juega. El reloj y las reglas (Reanimated), el dedo (Gesture Handler) y el dibujo (Skia) corren en el hilo de la interfaz, fotograma a fotograma. React solo pinta el marcador y las pantallas de alrededor.
+
+Las colisiones se deciden cada 8 ms con el motor compartido, no por fotograma. Un móvil a 60 Hz, otro a 120 Hz y el servidor obtienen la misma puntuación.
+
+Para medir un dispositivo:
+
+- Al terminar Esquiva, la app muestra los fotogramas por segundo, los tirones, el tiempo de CPU por fotograma y el retraso del toque.
+- La prueba de rendimiento de la pantalla de inicio (`/bench`) dibuja cada vez más objetos y dice hasta dónde se mantiene fluido.
+
+En la web, Skia usa CanvasKit (WebAssembly, unos 8 MB). Se descarga solo al abrir un juego que lo necesita. `scripts/copy-canvaskit.mjs` lo copia a `apps/mobile/public/` en cada `dev`, `web` y `build`.
 
 ## Empezar en local
 

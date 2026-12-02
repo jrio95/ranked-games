@@ -39,11 +39,18 @@ export default function HomeScreen() {
             </View>
             <Button
               label="Jugar"
-              accessibilityHint={`Abre ${GAME_COPY[id].name}`}
+              accessibilityLabel={`Jugar a ${GAME_COPY[id].name}`}
               onPress={() => router.push({ pathname: '/play/[gameId]', params: { gameId: id } })}
             />
           </Card>
         ))}
+
+        <Button
+          label="Prueba de rendimiento"
+          variant="secondary"
+          accessibilityHint="Mide la fluidez de los juegos en este dispositivo"
+          onPress={() => router.push('/bench')}
+        />
 
         <AppText variant="caption" muted align="center">
           Modo práctica. El ranking diario llega con las cuentas.
