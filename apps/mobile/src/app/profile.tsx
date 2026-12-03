@@ -1,4 +1,4 @@
-import { ERROR_CODES, HandleSchema } from '@ranked/contracts';
+import { ERROR_CODES, HANDLE_PATTERN } from '@ranked/contracts/rules';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { AppText } from '@/components/AppText';
@@ -30,19 +30,19 @@ export default function ProfileScreen() {
   }
 
   const save = async () => {
-    const parsed = HandleSchema.safeParse(handle);
-    if (!parsed.success) {
+    const wanted = handle.trim();
+    if (!HANDLE_PATTERN.test(wanted)) {
       setError('Usa de 3 a 16 letras, números o guiones bajos, sin espacios.');
       return;
     }
-    if (parsed.data === current) {
+    if (wanted === current) {
       goBack();
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      setPlayer(await api.rename(account.token, parsed.data));
+      setPlayer(await api.rename(account.token, wanted));
       goBack();
     } catch (failure) {
       setError(

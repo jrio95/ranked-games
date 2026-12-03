@@ -1,0 +1,76 @@
+name: Android APK
+
+# A release APK to install on a phone for testing, signed with the debug key
+# of the Expo template (fine for sideloading, not for the Play Store).
+# Runs on demand, or on a pull request labelled "apk".
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: API URL baked into the app. Empty uses the EXPO_PUBLIC_API_URL variable; with neither, the app runs in practice mode.
+        required: false
+        default: ""
+        type: string
+  pull_request:
+    types: [labeled, opened, reopened, synchronize]
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build APK
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'apk')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.EXPO_PUBLIC_API_URL }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generate the Android project
+        working-directory: apps/mobile
+        env:
+          CI: "1"
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      # 64-bit ARM only: every Android phone from the last years, and half the build time.
+      - name: Build the release APK
+        working-directory: apps/mobile/android
+        run: >-
+          ./gradlew assembleRelease --no-daemon
+          -PreactNativeArchitectures=arm64-v8a
+          "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
+
+      - name: Name the APK after the commit and the mode
+        run: |
+          mode=practica
+          if [ -n "$EXPO_PUBLIC_API_URL" ]; then mode=online; fi
+          sha="${{ github.event.pull_request.head.sha || github.sha }}"
+          mkdir -p out
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
+            "out/ranked-games-${sha::7}-${mode}.apk"
+          ls -la out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ranked-games-apk
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 14

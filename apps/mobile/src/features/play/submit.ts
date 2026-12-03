@@ -1,4 +1,5 @@
-import { ERROR_CODES, type RankDto } from '@ranked/contracts';
+import type { RankDto } from '@ranked/contracts';
+import { ERROR_CODES } from '@ranked/contracts/rules';
 import type { GameId, GameInput } from '@ranked/games';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';

@@ -1,5 +1,8 @@
 import { GAME_IDS } from '@ranked/games';
 import { z } from 'zod';
+import { HANDLE_PATTERN } from './rules';
+
+export { ERROR_CODES, HANDLE_PATTERN } from './rules';
 
 /**
  * API contracts shared by the app and the server. The server validates every
@@ -14,7 +17,7 @@ export const ModeSchema = z.enum(['ranked', 'practice']);
 export const HandleSchema = z
   .string()
   .trim()
-  .regex(/^[\p{L}\p{N}_]{3,16}$/u, 'Use 3 to 16 letters, digits or underscores');
+  .regex(HANDLE_PATTERN, 'Use 3 to 16 letters, digits or underscores');
 
 export const Player = z.object({
   id: z.uuid(),
@@ -118,18 +121,6 @@ export const LeaderboardResponse = z.object({
   /** The caller's own entry, when they sent their token and played that day. */
   me: LeaderboardEntry.nullable(),
 });
-
-/** Error codes the app reacts to. Others are generic failures. */
-export const ERROR_CODES = {
-  invalidRequest: 'invalid_request',
-  unauthorized: 'unauthorized',
-  notFound: 'not_found',
-  handleTaken: 'handle_taken',
-  alreadyPlayed: 'already_played',
-  sessionClosed: 'session_closed',
-  rejected: 'rejected',
-  tooManyRequests: 'too_many_requests',
-} as const;
 
 export const ApiErrorSchema = z.object({
   error: z.object({

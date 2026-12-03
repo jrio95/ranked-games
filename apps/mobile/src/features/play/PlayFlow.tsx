@@ -1,4 +1,4 @@
-import { ERROR_CODES } from '@ranked/contracts';
+import { ERROR_CODES } from '@ranked/contracts/rules';
 import { GAMES, type GameId, type GameResult, replay } from '@ranked/games';
 import { router, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -12,7 +12,7 @@ import { type Account, useAccount } from '@/lib/account';
 import { ApiError, api } from '@/lib/api';
 import { GAME_COPY } from '@/lib/game-copy';
 import { goBack, goHome } from '@/lib/navigation';
-import { formatInt, formatScore } from '@/lib/score';
+import { formatInt, formatRank, formatScore } from '@/lib/score';
 import { useLatest } from '@/lib/use-latest';
 import { colors, space } from '@/theme/tokens';
 import { ResultDetails, scoreCaption } from './ResultDetails';
@@ -418,7 +418,7 @@ function RankCard({ submission, onRetry }: { submission: Submission; onRetry: ()
         <Card>
           <View style={styles.rankTop} accessible>
             <AppText variant="title" color={colors.accent}>
-              Top {rank.topPercent} %
+              {rank.position === 1 ? '¡1.º de hoy!' : formatRank(rank)}
             </AppText>
             <AppText variant="mono">+{formatInt(rank.points)} puntos</AppText>
           </View>

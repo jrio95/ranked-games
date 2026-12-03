@@ -1,13 +1,12 @@
-import {
-  ApiErrorSchema,
-  CreatePlayerResponse,
-  DailyResponse,
-  type GameIdDto,
-  LeaderboardResponse,
-  Player,
-  StartSessionResponse,
-  type SubmitSessionBodyDto,
-  SubmitSessionResponse,
+import type {
+  CreatePlayerResponseDto,
+  DailyResponseDto,
+  GameIdDto,
+  LeaderboardResponseDto,
+  PlayerDto,
+  StartSessionResponseDto,
+  SubmitSessionBodyDto,
+  SubmitSessionResponseDto,
 } from '@ranked/contracts';
 import { API_URL } from './config';
 
@@ -38,10 +37,6 @@ export function isTransient(error: unknown): boolean {
   return error instanceof NetworkError || (error instanceof ApiError && error.status >= 500);
 }
 
-interface Schema<T> {
-  parse(data: unknown): T;
-}
-
 interface RequestOptions {
   readonly method?: 'GET' | 'POST' | 'PATCH';
   readonly token?: string | null;
@@ -56,8 +51,21 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** One API call. Answers are checked against the shared contracts before use. */
-async function request<T>(schema: Schema<T>, path: string, options: RequestOptions = {}) {
+/** The API's error body: `{ error: { code, message } }`. */
+function errorOf(json: unknown): { code: string; message: string } | null {
+  if (typeof json !== 'object' || json === null || !('error' in json)) return null;
+  const { error } = json;
+  if (typeof error !== 'object' || error === null) return null;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return typeof code === 'string' && typeof message === 'string' ? { code, message } : null;
+}
+
+/**
+ * One API call. Answers are typed by the shared contracts but not re-checked
+ * here: the server validates with them, and leaving Zod out of the app keeps
+ * hundreds of kilobytes out of every page of the web build.
+ */
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (API_URL === null) throw new NetworkError('This build has no server');
   const headers: Record<string, string> = { accept: 'application/json' };
   if (options.token) headers.authorization = `Bearer ${options.token}`;
@@ -84,32 +92,33 @@ async function request<T>(schema: Schema<T>, path: string, options: RequestOptio
 
   const json = parseJson(text);
   if (status < 200 || status > 299) {
-    const parsed = ApiErrorSchema.safeParse(json);
-    if (parsed.success)
-      throw new ApiError(status, parsed.data.error.code, parsed.data.error.message);
-    throw new ApiError(status, `http_${status}`, `HTTP ${status}`);
+    const error = errorOf(json);
+    throw new ApiError(status, error?.code ?? `http_${status}`, error?.message ?? `HTTP ${status}`);
   }
-  return schema.parse(json);
+  if (typeof json !== 'object' || json === null) {
+    throw new ApiError(status, 'bad_response', 'The server sent no JSON object');
+  }
+  return json as T;
 }
 
 export const api = {
-  createGuest: () => request(CreatePlayerResponse, '/v1/players', { method: 'POST' }),
-  me: (token: string) => request(Player, '/v1/me', { token }),
+  createGuest: () => request<CreatePlayerResponseDto>('/v1/players', { method: 'POST' }),
+  me: (token: string) => request<PlayerDto>('/v1/me', { token }),
   rename: (token: string, handle: string) =>
-    request(Player, '/v1/me', { method: 'PATCH', token, body: { handle } }),
-  daily: (token: string) => request(DailyResponse, '/v1/daily', { token }),
+    request<PlayerDto>('/v1/me', { method: 'PATCH', token, body: { handle } }),
+  daily: (token: string) => request<DailyResponseDto>('/v1/daily', { token }),
   startRanked: (token: string, gameId: GameIdDto) =>
-    request(StartSessionResponse, '/v1/sessions', {
+    request<StartSessionResponseDto>('/v1/sessions', {
       method: 'POST',
       token,
       body: { gameId, mode: 'ranked' },
     }),
   submit: (token: string, sessionId: string, body: SubmitSessionBodyDto) =>
-    request(SubmitSessionResponse, `/v1/sessions/${encodeURIComponent(sessionId)}/submit`, {
+    request<SubmitSessionResponseDto>(`/v1/sessions/${encodeURIComponent(sessionId)}/submit`, {
       method: 'POST',
       token,
       body,
     }),
   leaderboard: (token: string | null, gameId: GameIdDto) =>
-    request(LeaderboardResponse, `/v1/leaderboards/${gameId}?limit=50`, { token }),
+    request<LeaderboardResponseDto>(`/v1/leaderboards/${gameId}?limit=50`, { token }),
 };

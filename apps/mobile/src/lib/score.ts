@@ -29,3 +29,11 @@ export function formatScore(gameId: GameId, score: number): string {
       return plural(score, 'cifra', 'cifras');
   }
 }
+
+/** "1.º" for the leader, "Top 12 %" for everyone else: "Top 100 %" would undersell first place. */
+export function formatRank(rank: {
+  readonly position: number;
+  readonly topPercent: number;
+}): string {
+  return rank.position === 1 ? '1.º' : `Top ${rank.topPercent} %`;
+}

@@ -16,7 +16,7 @@ import { Screen } from '@/components/Screen';
 import { type Account, useAccount } from '@/lib/account';
 import { formatCountdown } from '@/lib/format';
 import { GAME_COPY } from '@/lib/game-copy';
-import { formatInt, formatScore } from '@/lib/score';
+import { formatInt, formatRank, formatScore } from '@/lib/score';
 import { useDaily } from '@/lib/use-daily';
 import { useNextDayCountdown } from '@/lib/use-next-day-countdown';
 import { colors, space } from '@/theme/tokens';
@@ -189,7 +189,7 @@ function GameCard({ gameId, entry }: { gameId: GameId; entry: DailyGameDto | und
             <AppText variant="title">{formatScore(gameId, entry.score)}</AppText>
             {entry.rank ? (
               <AppText variant="heading" color={colors.accent}>
-                Top {entry.rank.topPercent} %
+                {formatRank(entry.rank)}
               </AppText>
             ) : null}
           </View>
