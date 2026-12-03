@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Smoke test of a release APK on a booted Android emulator or device: installs
+# it, opens the home screen, plays a few seconds of each game in practice mode
+# and opens the ranking and name screens. Fails on a crash, a JavaScript error
+# or a screen that never shows up. Screenshots and the app's log go to the
+# output directory.
+#
+# Usage: android-smoke.sh <apk> <output dir>
+set -Eeuo pipefail
+trap 'echo "::error title=Android smoke test::Line $LINENO failed: $BASH_COMMAND"' ERR
+
+apk=$1
+out=$2
+package=com.rankedgames.app
+mkdir -p "$out"
+
+shots=0
+shot() {
+  shots=$((shots + 1))
+  adb exec-out screencap -p > "$out/$(printf %02d "$shots")-$1.png" || true
+}
+
+fail() {
+  echo "::error title=Android smoke test::$*"
+  shot failure
+  exit 1
+}
+
+running() {
+  adb shell pidof "$package" > /dev/null
+}
+
+# Reads the screen into $out/screen.xml. uiautomator waits for a second with
+# no changes on screen, so this fails while something keeps moving.
+read_screen() {
+  local said
+  said=$(timeout 30 adb shell uiautomator dump /sdcard/screen.xml 2>&1) || return 1
+  [[ $said == *"dumped to"* ]] || return 1
+  adb exec-out cat /sdcard/screen.xml > "$out/screen.xml"
+}
+
+# The texts and accessibility labels on the screen last read, one per line.
+screen_texts() {
+  grep -oE '(text|content-desc)="[^"]+"' "$out/screen.xml" |
+    sed -E 's/^[a-z-]+="(.*)"$/\1/' |
+    awk '!seen[$0]++'
+}
+
+# see <name> <text>...: waits until the screen shows every text, then keeps
+# a screenshot named <name>.
+see() {
+  local name=$1 texts='' found deadline=$((SECONDS + 90))
+  shift
+  while ((SECONDS < deadline)); do
+    running || fail "The app closed before the $name screen showed up"
+    if read_screen; then
+      texts=$(screen_texts || true)
+      found=1
+      for text in "$@"; do
+        grep -qxF -- "$text" <<< "$texts" || found=0
+      done
+      if ((found)); then
+        shot "$name"
+        echo "✓ $name: $(paste -sd '|' <<< "$texts")"
+        return 0
+      fi
+    fi
+    sleep 1
+  done
+  fail "The $name screen never showed \"$*\". It showed: $(paste -sd '|' <<< "$texts")"
+}
+
+# tap <text>: taps the middle of the view with this text or label, on the
+# screen last read.
+tap() {
+  local node x1 y1 x2 y2
+  node=$(grep -oE "(text|content-desc)=\"$1\"[^>]*" "$out/screen.xml" | head -n 1 || true)
+  [[ -n $node ]] || fail "Nothing to tap with the text \"$1\""
+  read -r x1 y1 x2 y2 <<< "$(grep -oE 'bounds="[^"]+"' <<< "$node" | grep -oE '[0-9]+' | paste -sd ' ')"
+  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+}
+
+# launch <am start arguments>...: starts the app afresh and prints how long it took.
+launch() {
+  adb shell am force-stop "$package"
+  adb shell am start -W "$@" | tr -d '\r' | grep -E '^(Status|TotalTime)' | paste -sd ' ' || true
+}
+
+# The app's log: JavaScript messages, crashes, native crashes and freezes.
+report() {
+  local log=$out/logcat.txt
+  kill "$logcat" 2> /dev/null || true
+  echo '--- JavaScript log'
+  grep -E ' ReactNativeJS: ' "$log" | cut -c 1-400 || true
+  problems=$(grep -E "Process: $package|>>> $package <<<|ANR in $package| E ReactNativeJS: " "$log" || true)
+  if [[ -n $problems ]]; then
+    echo '--- Crashes and errors'
+    grep -E ' [EF] (AndroidRuntime|DEBUG|ReactNativeJS|ActivityManager) *: ' "$log" |
+      cut -c 1-300 | head -n 200 || true
+  fi
+}
+
+size=$(adb shell wm size | tr -d '\r' | tail -n 1 | grep -oE '[0-9]+x[0-9]+')
+width=${size%x*}
+height=${size#*x}
+
+adb logcat -c
+adb logcat -v threadtime > "$out/logcat.txt" 2>&1 &
+logcat=$!
+problems=''
+trap report EXIT
+
+adb install -r "$apk" > /dev/null
+echo "Installed $(basename "$apk") on Android $(adb shell getprop ro.build.version.release | tr -d '\r'), screen $size"
+
+# Plays: what the player does once the game starts.
+play_reaction() {
+  for _ in 1 2 3 4; do
+    adb shell input tap $((width / 2)) $((height / 2))
+    sleep 1
+  done
+}
+
+play_keypad() {
+  for column in 1 3 5 1 3; do
+    adb shell input tap $((width * column / 6)) $((height * 17 / 20))
+    sleep 0.6
+  done
+}
+
+play_dodge() {
+  local y=$((height * 3 / 4))
+  adb shell input swipe $((width / 2)) "$y" $((width / 5)) "$y" 400
+  adb shell input swipe $((width / 5)) "$y" $((width * 4 / 5)) "$y" 600
+  adb shell input swipe $((width * 4 / 5)) "$y" $((width / 2)) "$y" 400
+}
+
+# practice <game id> <game name> <play function>: opens the game's practice
+# screen, starts it and plays for a few seconds.
+practice() {
+  local id=$1 name=$2 play=$3
+  launch -a android.intent.action.VIEW -d "rankedgames://practice/$id" "$package"
+  see "practice-$id" "$name" 'Empezar'
+  tap 'Empezar'
+  sleep 4 # the 3-2-1 countdown
+  running || fail "The app closed when $name started"
+  "$play"
+  shot "playing-$id"
+  sleep 2
+  running || fail "The app closed while playing $name"
+  echo "✓ played $name"
+}
+
+launch -n "$package/.MainActivity"
+see home 'Retos de hoy' 'Reflejos' 'Practicar Reflejos'
+
+practice reaction 'Reflejos' play_reaction
+practice math 'Cálculo rápido' play_keypad
+practice digits 'Memoria numérica' play_keypad
+practice dodge 'Esquiva' play_dodge
+
+launch -a android.intent.action.VIEW -d 'rankedgames://leaderboard/reaction' "$package"
+see leaderboard 'Ranking de hoy'
+
+launch -a android.intent.action.VIEW -d 'rankedgames://profile' "$package"
+see profile 'Tu nombre'
+
+sleep 1
+report
+trap - EXIT
+[[ -z $problems ]] || fail 'The app logged a crash or a JavaScript error, shown above'
+echo "✓ No crash or JavaScript error in $(wc -l < "$out/logcat.txt") lines of log"

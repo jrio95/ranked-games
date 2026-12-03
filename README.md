@@ -102,7 +102,9 @@ El workflow **Android APK** compila un APK de release para instalar en el móvil
 
 - Se lanza a mano desde la pestaña Actions, o al poner la etiqueta `apk` en una pull request.
 - Usa la variable de repositorio `EXPO_PUBLIC_API_URL` (o la que pases al lanzarlo a mano). Sin ninguna, el APK sale en modo práctica.
-- El APK queda como artefacto de la ejecución durante 14 días. Solo incluye arm64, la arquitectura de todos los móviles Android de los últimos años.
+- Antes de publicarlo, una copia x86_64 pasa una prueba de humo en un emulador Android (`apps/mobile/scripts/android-smoke.sh`): abre la pantalla de inicio, juega unos segundos a cada juego y abre el ranking y el nombre. Falla si la app se cierra, si hay un error de JavaScript o si una pantalla no aparece. Las capturas quedan en el artefacto `smoke-test`.
+- Si pasa, el APK sustituye al de la pre-release `android-preview`, con un enlace fijo para instalarlo desde el móvil: <https://github.com/jrio95/ranked-games/releases/download/android-preview/ranked-games.apk>
+- También queda como artefacto de la ejecución durante 14 días. Solo incluye arm64, la arquitectura de todos los móviles Android de los últimos años.
 
 ## CI
 

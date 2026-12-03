@@ -3,6 +3,11 @@ name: Android APK
 # A release APK to install on a phone for testing, signed with the debug key
 # of the Expo template (fine for sideloading, not for the Play Store).
 # Runs on demand, or on a pull request labelled "apk".
+#
+# The phone APK (64-bit ARM) builds next to an x86_64 twin for the emulator.
+# The twin goes through a smoke test on an Android emulator, and only then
+# does the phone APK replace the one in the "android-preview" pre-release:
+# https://github.com/<owner>/<repo>/releases/download/android-preview/ranked-games.apk
 
 on:
   workflow_dispatch:
@@ -16,22 +21,43 @@ on:
     types: [labeled, opened, reopened, synchronize]
 
 concurrency:
-  group: android-apk-${{ github.ref }}
+  group: android-apk-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
+env:
+  # The commit to build: a pull request's own head, not its merge with main.
+  SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
 jobs:
-  apk:
-    name: Build APK
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'apk')
+  build:
+    name: Build APK (${{ matrix.abi }})
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.pull_request.labels.*.name, 'apk') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'apk'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Every Android phone from the last years.
+          - abi: arm64-v8a
+            artifact: ranked-games-apk
+            retention: 14
+          # The same app for the emulator of the smoke test.
+          - abi: x86_64
+            artifact: ranked-games-apk-emulator
+            retention: 3
     env:
       EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.EXPO_PUBLIC_API_URL }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.SHA }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -50,27 +76,128 @@ jobs:
           CI: "1"
         run: pnpm exec expo prebuild --platform android --no-install
 
-      # 64-bit ARM only: every Android phone from the last years, and half the build time.
+      # One architecture per APK: half the build time and half the download.
       - name: Build the release APK
         working-directory: apps/mobile/android
         run: >-
           ./gradlew assembleRelease --no-daemon
-          -PreactNativeArchitectures=arm64-v8a
+          -PreactNativeArchitectures=${{ matrix.abi }}
           "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
 
       - name: Name the APK after the commit and the mode
         run: |
           mode=practica
           if [ -n "$EXPO_PUBLIC_API_URL" ]; then mode=online; fi
-          sha="${{ github.event.pull_request.head.sha || github.sha }}"
           mkdir -p out
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
-            "out/ranked-games-${sha::7}-${mode}.apk"
+            "out/ranked-games-${SHA::7}-${mode}-${{ matrix.abi }}.apk"
           ls -la out
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ranked-games-apk
+          name: ${{ matrix.artifact }}
           path: out/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ matrix.retention }}
+
+  smoke:
+    name: Smoke test on an emulator
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SYSTEM_IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.SHA }}
+          sparse-checkout: apps/mobile/scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: ranked-games-apk-emulator
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install the emulator
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" --licenses > /dev/null || true
+          "$tools/sdkmanager" --install emulator platform-tools "$SYSTEM_IMAGE" > /dev/null
+          echo no | "$tools/avdmanager" create avd --force --name smoke --package "$SYSTEM_IMAGE" --device pixel_6
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Boot the emulator
+        run: |
+          nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -camera-back none -camera-front none -memory 4096 \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          booted() { [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; }
+          for _ in $(seq 150); do booted && break; sleep 2; done
+          booted
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell svc power stayon true
+          adb shell wm dismiss-keyguard
+          sleep 10
+          adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
+
+      - name: Smoke test
+        run: bash apps/mobile/scripts/android-smoke.sh apk/*.apk smoke
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-test
+          path: |
+            smoke
+            ${{ runner.temp }}/emulator.log
+          retention-days: 7
+
+  publish:
+    name: Publish the preview APK
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: android-preview
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ranked-games-apk
+          path: apk
+
+      # One release that each build updates in place: a fixed link to install
+      # from, and no release notification for every build.
+      - name: Replace the APK of the preview release
+        run: |
+          file=$(ls apk/*.apk)
+          cp "$file" ranked-games.apk
+          mode=$(basename "$file" | cut -d - -f 4)
+          title="APK de prueba · ${SHA::7}"
+          notes="APK de Android para probar, del commit ${SHA::7} en modo ${mode}. Ábrelo en el móvil y acepta instalar apps de origen desconocido.
+
+          Firmado con la clave de depuración: sirve para probar, no para la Play Store. Cada APK nuevo sustituye a este."
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$SHA" -F force=true > /dev/null
+            gh release upload "$TAG" ranked-games.apk --clobber
+            gh release edit "$TAG" --title "$title" --notes "$notes"
+          else
+            gh release create "$TAG" ranked-games.apk --target "$SHA" --prerelease --latest=false \
+              --title "$title" --notes "$notes"
+          fi
+          url="https://github.com/$GH_REPO/releases/download/$TAG/ranked-games.apk"
+          echo "::notice title=APK de prueba::$url"
+          echo "APK de prueba: $url" >> "$GITHUB_STEP_SUMMARY"

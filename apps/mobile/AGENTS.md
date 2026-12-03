@@ -44,6 +44,10 @@ Run lint and typecheck before declaring any task done.
 - Import `@ranked/contracts` with `import type` only. Values the app needs at run time live in `@ranked/contracts/rules`, so Zod stays out of the app bundle.
 - `EXPO_PUBLIC_API_URL` is fixed at build time. Without it the app runs in practice mode.
 
+## Android smoke test
+
+- The Android APK workflow runs `scripts/android-smoke.sh` on an emulator before it publishes an APK. The script finds screens by their texts and accessibility labels (the home title, the game names, `Empezar`, the header titles) and opens screens through `rankedgames://` links. Update it when you change those.
+
 ## Building with EAS
 
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
