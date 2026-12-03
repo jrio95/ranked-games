@@ -12,6 +12,7 @@ trap 'echo "::error title=Android smoke test::Line $LINENO failed: $BASH_COMMAND
 apk=$1
 out=$2
 package=com.rankedgames.app
+app_name='Ranked Games'
 mkdir -p "$out"
 
 shots=0
@@ -49,12 +50,22 @@ screen_texts() {
 # see <name> <text>...: waits until the screen shows every text, then keeps
 # a screenshot named <name>.
 see() {
-  local name=$1 texts='' found deadline=$((SECONDS + 90))
+  local name=$1 texts='' dialog found deadline=$((SECONDS + 90))
   shift
   while ((SECONDS < deadline)); do
     running || fail "The app closed before the $name screen showed up"
     if read_screen; then
       texts=$(screen_texts || true)
+      # A busy emulator can leave a system app's "isn't responding" dialog
+      # on top. Close it, unless it is about this app.
+      if grep -qF "isn't responding" <<< "$texts"; then
+        dialog=$(grep -F "isn't responding" <<< "$texts" | head -n 1)
+        [[ $dialog != "$app_name isn't responding" ]] || fail "$dialog"
+        echo "Closing a system dialog: $dialog"
+        tap 'Close app'
+        sleep 2
+        continue
+      fi
       found=1
       for text in "$@"; do
         grep -qxF -- "$text" <<< "$texts" || found=0
