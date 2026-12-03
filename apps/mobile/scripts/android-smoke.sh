@@ -31,13 +31,44 @@ running() {
   adb shell pidof "$package" > /dev/null
 }
 
-# Reads the screen into $out/screen.xml. uiautomator waits for a second with
-# no changes on screen, so this fails while something keeps moving.
+# Reads the screen into $out/screen.xml, or says why not in $read_error.
+# uiautomator waits for a second with no changes on screen, so this fails
+# while something keeps moving, such as a clock.
+read_error=''
 read_screen() {
-  local said
-  said=$(timeout 30 adb shell uiautomator dump /sdcard/screen.xml 2>&1) || return 1
-  [[ $said == *"dumped to"* ]] || return 1
+  read_error=$(timeout 30 adb shell uiautomator dump /sdcard/screen.xml 2>&1 | tr -d '\r') || return 1
+  [[ $read_error == *"dumped to"* ]] || return 1
+  read_error=''
   adb exec-out cat /sdcard/screen.xml > "$out/screen.xml"
+}
+
+# The window in front, as the window manager names it.
+focus() {
+  adb shell dumpsys window | grep -m 1 -oE 'mCurrentFocus=Window\{[^}]*\}' || true
+}
+
+# A rough picture of the screen in the log, one character per block, from
+# dark to light.
+picture() {
+  adb exec-out screencap > "$out/screen.raw" || return 0
+  python3 - "$out/screen.raw" <<'PY' || true
+import struct, sys
+data = open(sys.argv[1], 'rb').read()
+width, height = struct.unpack_from('<II', data)
+pixels = memoryview(data)[len(data) - width * height * 4:]
+cols, rows, ramp = 54, 36, ' .:-=+*#%@'
+for row in range(rows):
+    line = ''
+    for col in range(cols):
+        total = count = 0
+        for y in range(row * height // rows, (row + 1) * height // rows, 8):
+            for x in range(col * width // cols, (col + 1) * width // cols, 4):
+                i = (y * width + x) * 4
+                total += pixels[i] + pixels[i + 1] + pixels[i + 2]
+                count += 3
+        line += ramp[min(len(ramp) - 1, total * len(ramp) // (count * 256))]
+    print('|' + line + '|')
+PY
 }
 
 # The texts and accessibility labels on the screen last read, one per line.
@@ -48,9 +79,11 @@ screen_texts() {
 }
 
 # see <name> <text>...: waits until the screen shows every text, then keeps
-# a screenshot named <name>.
+# a screenshot named <name>. With busy=1, a screen that never keeps still
+# long enough to be read passes once the app is in front, and its picture
+# goes to the log instead.
 see() {
-  local name=$1 texts='' dialog found deadline=$((SECONDS + 90))
+  local name=$1 texts='' dialog found still=0 deadline=$((SECONDS + 90))
   shift
   while ((SECONDS < deadline)); do
     running || fail "The app closed before the $name screen showed up"
@@ -75,10 +108,19 @@ see() {
         echo "✓ $name: $(paste -sd '|' <<< "$texts")"
         return 0
       fi
+    elif [[ $read_error == *"could not get idle state"* ]]; then
+      still=$((still + 1))
+      if ((${busy:-0} && still >= 3)) && [[ $(focus) == *"$package/"* ]]; then
+        shot "$name"
+        echo "✓ $name: in front, never still long enough to read:"
+        picture
+        return 0
+      fi
     fi
     sleep 1
   done
-  fail "The $name screen never showed \"$*\". It showed: $(paste -sd '|' <<< "$texts")"
+  picture
+  fail "The $name screen never showed \"$*\". Read: $(paste -sd '|' <<< "${texts:-$read_error}"). In front: $(focus)"
 }
 
 # tap <text>: taps the middle of the view with this text or label, on the
@@ -159,11 +201,13 @@ practice() {
   shot "playing-$id"
   sleep 2
   running || fail "The app closed while playing $name"
-  echo "✓ played $name"
+  echo "✓ played $name:"
+  picture
 }
 
+# The home screen has a clock ticking every second.
 launch -n "$package/.MainActivity"
-see home 'Retos de hoy' 'Reflejos' 'Practicar Reflejos'
+busy=1 see home 'Retos de hoy' 'Reflejos' 'Practicar Reflejos'
 
 practice reaction 'Reflejos' play_reaction
 practice math 'Cálculo rápido' play_keypad
