@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reactionGame } from '../src/games/reaction';
 import { getGame } from '../src/registry';
-import { replay } from '../src/replay';
+import { playOut, replay } from '../src/replay';
 
 describe('replay', () => {
   it('rejects malformed inputs', () => {
@@ -38,5 +38,18 @@ describe('replay', () => {
     expect(getGame('reaction')).toBe(reactionGame);
     expect(getGame('toString')).toBeUndefined();
     expect(getGame('nope')).toBeUndefined();
+  });
+
+  it('plays a game out to the same final state the score comes from', () => {
+    const inputs = [
+      { t: 2500, a: 'tap' },
+      { t: 9000, a: 'swipe' },
+      { t: 9100, a: 'tap' },
+    ];
+    const state = playOut(reactionGame, 'seed', inputs);
+    expect(reactionGame.isFinished(state)).toBe(true);
+    const valid = inputs.filter((input) => input.a === 'tap');
+    const replayed = replay(reactionGame, 'seed', valid);
+    expect(replayed.ok && replayed.result).toEqual(reactionGame.result(state));
   });
 });

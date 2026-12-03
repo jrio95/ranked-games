@@ -1,19 +1,40 @@
-import { type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
+import {
+  type ComponentType,
+  type LazyExoticComponent,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useState,
+} from 'react';
 import { Loading } from './Loading';
 
-type Loader = () => Promise<{ default: ComponentType }>;
+// biome-ignore lint/suspicious/noExplicitAny: same bound as React's own lazy()
+type AnyComponent = ComponentType<any>;
+
+export type SkiaScreen<C extends AnyComponent> = LazyExoticComponent<C> & {
+  /** Starts loading now, for example while the player reads the rules. */
+  preload: () => void;
+};
 
 /**
  * On the web Skia runs on CanvasKit (WebAssembly, served from /canvaskit.wasm).
  * It loads only when a Skia screen opens, before that screen's code runs, so
  * the rest of the site never pays for it.
  */
-export function skiaLazy(load: Loader) {
-  return lazy(async () => {
-    const { LoadSkiaWeb } = await import('@shopify/react-native-skia/lib/module/web');
-    await LoadSkiaWeb({ locateFile: (file) => `/${file}` });
-    return load();
-  });
+export function skiaLazy<C extends AnyComponent>(
+  load: () => Promise<{ default: C }>,
+): SkiaScreen<C> {
+  let loading: Promise<{ default: C }> | null = null;
+  const start = () => {
+    loading ??= (async () => {
+      const { LoadSkiaWeb } = await import('@shopify/react-native-skia/lib/module/web');
+      await LoadSkiaWeb({ locateFile: (file) => `/${file}` });
+      return load();
+    })();
+    return loading;
+  };
+  return Object.assign(lazy(start), { preload: () => void start() });
 }
 
 /** CanvasKit needs a browser: the static pre-render and the first paint show the spinner. */

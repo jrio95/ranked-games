@@ -50,7 +50,7 @@ export {
 export { GAME_IDS, type GameId, isGameId } from './ids';
 export { dailyPoints, isBetter, topPercent } from './ranking';
 export { GAMES, getGame } from './registry';
-export { type ReplayError, type ReplayOutcome, replay } from './replay';
+export { playOut, type ReplayError, type ReplayOutcome, replay } from './replay';
 export { createRng, type Rng } from './rng';
 export type {
   AnyGame,

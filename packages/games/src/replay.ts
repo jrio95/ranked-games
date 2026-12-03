@@ -1,4 +1,4 @@
-import type { AnyGame, GameResult } from './types';
+import type { AnyGame, GameDefinition, GameInput, GameResult } from './types';
 
 export type ReplayError =
   | 'too-many-inputs'
@@ -50,4 +50,22 @@ export function replay(game: AnyGame, seed: string, inputs: readonly unknown[]):
     return { ok: false, error: 'score-out-of-range' };
   }
   return { ok: true, result };
+}
+
+/**
+ * Plays a game from its seed and inputs to the end, for result screens that
+ * need more than the score. Unreadable actions are skipped: use `replay` to
+ * validate untrusted inputs.
+ */
+export function playOut<S, A>(
+  game: GameDefinition<S, A>,
+  seed: string,
+  inputs: readonly GameInput[],
+): S {
+  let state = game.init(seed);
+  for (const { t, a } of inputs) {
+    const action = game.parseAction(a);
+    if (action !== null) state = game.apply(state, { t, a: action });
+  }
+  return game.advance(state, game.limits.maxDurationMs);
 }
