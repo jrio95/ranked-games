@@ -21,10 +21,13 @@ export const players = pgTable(
     displayName: text('display_name'),
     /** ISO 3166-1 alpha-2, optional. */
     country: text('country'),
+    /** SHA-256 of the device's secret token. The token itself is never stored. */
+    tokenHash: text('token_hash').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('players_handle_lower_idx').on(sql`lower(${t.handle})`),
+    uniqueIndex('players_token_hash_idx').on(t.tokenHash),
     check('players_country_format', sql`${t.country} is null or ${t.country} ~ '^[A-Z]{2}$'`),
   ],
 );

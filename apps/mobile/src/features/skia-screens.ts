@@ -4,4 +4,4 @@
  * single on-demand chunk instead of the bundle every page downloads.
  */
 export { default as BenchScreen } from './bench/BenchScreen';
-export { default as DodgeGame } from './dodge/DodgeGame';
+export { default as DodgePlay } from './dodge/DodgePlay';

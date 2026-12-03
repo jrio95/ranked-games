@@ -6,7 +6,9 @@ Una sola base de código para iOS, Android y web.
 
 ## Estado
 
-Fase 0, los cimientos. Ya hay motor de juegos compartido, API de rankings diarios y app con dos juegos en modo práctica: Reflejos y Esquiva. Las cuentas y las partidas puntuables llegan en la fase 1.
+Fase 1, el MVP. Cuatro juegos: Reflejos, Cálculo rápido, Memoria numérica y Esquiva. Cada día hay un reto por juego con un solo intento, validado por el servidor, con tu top % y el ranking global del día. La cuenta de invitado se crea sola al abrir la app, y el modo práctica no tiene límite.
+
+Siguiente fase: amigos y ligas.
 
 ## Stack
 
@@ -14,7 +16,7 @@ Fase 0, los cimientos. Ya hay motor de juegos compartido, API de rankings diario
 | ----------------------- | ----------------------------------------------------------------------------------------------- |
 | App (iOS, Android, web) | Expo SDK 58 (React Native 0.88, React 19), Expo Router, Reanimated 4, Gesture Handler 3, Skia 2 |
 | API                     | Hono sobre Node 24, Drizzle ORM, Postgres 18, Redis 8                                           |
-| Código compartido       | `packages/games` (motor de juegos determinista) y `packages/contracts` (esquemas zod de la API) |
+| Código compartido       | `packages/games` (motor de juegos determinista) y `packages/contracts` (esquemas Zod de la API) |
 | Herramientas            | TypeScript 6, pnpm workspaces, Turborepo, Biome, Vitest, fast-check                             |
 | Despliegue              | API, Postgres y Redis en Railway. Web estática en Vercel. Builds nativos con EAS                |
 
@@ -33,12 +35,11 @@ docker/         Arranque de la base de datos local
 
 ## Cómo se evita la trampa
 
-El diseño, que se completa en la fase 1:
-
 1. Cada juego es una máquina de estados pura: misma semilla y mismos toques, mismo resultado.
-2. La semilla del día sale de un HMAC con un secreto del servidor. Todos juegan el mismo reto.
-3. La app envía la lista de toques con su tiempo. El servidor repite la partida con el mismo motor y calcula la puntuación él mismo.
-4. El intento se gasta al empezar la partida, no al terminarla.
+2. La semilla del día sale de un HMAC con un secreto del servidor. Todos juegan el mismo reto, y nadie la conoce antes de empezar su intento.
+3. La app envía la lista de toques con su tiempo. El servidor repite la partida con el mismo motor y calcula la puntuación él mismo. Rechaza toques fuera de orden, después del final o fechados más tarde que el momento en que llegan.
+4. El intento se gasta al empezar la partida, no al terminarla. Una partida que no se envía en los 10 minutos siguientes a su duración máxima cuenta como jugada sin tocar nada: abandonar nunca sale mejor que terminar.
+5. Cada partida guarda señales para revisar a mano, como tiempos de reacción imposibles o aciertos a un ritmo sobrehumano.
 
 ## Rendimiento de los juegos
 
@@ -62,11 +63,14 @@ corepack enable                          # instala la versión de pnpm del repo
 pnpm install
 docker compose up -d                     # Postgres y Redis locales
 cp apps/api/.env.example apps/api/.env
+cp apps/mobile/.env.example apps/mobile/.env
 pnpm --filter @ranked/api db:migrate
 pnpm dev                                 # API en :8787 y servidor de Expo
 ```
 
-En el servidor de Expo pulsa `w` para la web, `i` para el simulador de iOS o `a` para Android. Para el móvil físico, usa una build de desarrollo (ver abajo).
+En el servidor de Expo pulsa `w` para la web, `i` para el simulador de iOS o `a` para Android. Para el móvil físico, usa una build de desarrollo (ver abajo) y pon en `EXPO_PUBLIC_API_URL` la IP de tu ordenador en la red local.
+
+`EXPO_PUBLIC_API_URL` se fija al compilar la app. Sin ella, la app funciona en modo práctica: sin cuenta, sin reto del día y sin ranking.
 
 ## Comandos
 
@@ -91,6 +95,16 @@ pnpm test
 - **API**: Railway. `.railway/railway.ts` define Postgres, Redis y el servicio de la API (Dockerfile, migraciones antes de cada despliegue, comprobación en `/health`). `SEED_SECRET` y `CORS_ORIGINS` se guardan como variables en Railway.
 - **Web**: proyecto de Vercel con `apps/mobile` como directorio raíz. La configuración está en `apps/mobile/vercel.json`.
 - **iOS y Android**: EAS. La primera vez, `pnpm dlx eas-cli@latest init` dentro de `apps/mobile`. Después, `eas build --profile development` para una build de desarrollo, o `--profile production` para las tiendas.
+
+## APK de Android para probar
+
+El workflow **Android APK** compila un APK de release para instalar en el móvil (firmado con la clave de depuración de la plantilla de Expo: vale para probar, no para la Play Store).
+
+- Se lanza a mano desde la pestaña Actions, o al poner la etiqueta `apk` en una pull request.
+- Usa la variable de repositorio `EXPO_PUBLIC_API_URL` (o la que pases al lanzarlo a mano). Sin ninguna, el APK sale en modo práctica.
+- Antes de publicarlo, una copia x86_64 pasa una prueba de humo en un emulador Android (`apps/mobile/scripts/android-smoke.sh`): abre la pantalla de inicio, juega unos segundos a cada juego y abre el ranking y el nombre. Falla si la app se cierra, si hay un error de JavaScript o si una pantalla no aparece. Las capturas quedan en el artefacto `smoke-test`.
+- Si pasa, el APK sustituye al de la pre-release `android-preview`, con un enlace fijo para instalarlo desde el móvil: <https://github.com/jrio95/ranked-games/releases/download/android-preview/ranked-games.apk>
+- También queda como artefacto de la ejecución durante 14 días. Solo incluye arm64, la arquitectura de todos los móviles Android de los últimos años.
 
 ## CI
 

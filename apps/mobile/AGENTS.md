@@ -36,6 +36,18 @@ Run lint and typecheck before declaring any task done.
 - Route Skia screens through `skiaLazy` and `SkiaGate` (`src/components/SkiaGate`), exported from `src/features/skia-screens.ts`. On the web this loads CanvasKit only when needed and keeps Skia out of the bundle every page downloads.
 - Measure a new game with the stats shown after each game and with the in-app performance test (`/bench`).
 
+## Game screens
+
+- Each game has a stage component `({ seed, onEnd })` in `src/features/<game>/`, registered in `src/features/play/stages.tsx`. `PlayFlow` does the rest for every game: rules, countdown, the server session of a ranked game, sending the inputs, and the result.
+- A stage starts its clock when it mounts and records each input as `{ t: Math.round(performance.now() - startedAt), a }`, in order, never after the game's `limits.maxDurationMs`. It calls `onEnd` once, with every input.
+- The result screen reads the engine, not the stage: `ResultDetails.tsx` uses `playOut` from `@ranked/games` for per-game detail.
+- Import `@ranked/contracts` with `import type` only. Values the app needs at run time live in `@ranked/contracts/rules`, so Zod stays out of the app bundle.
+- `EXPO_PUBLIC_API_URL` is fixed at build time. Without it the app runs in practice mode.
+
+## Android smoke test
+
+- The Android APK workflow runs `scripts/android-smoke.sh` on an emulator before it publishes an APK. The script finds screens by their texts and accessibility labels (the home title, the game names, `Empezar`, the header titles) and opens screens through `rankedgames://` links. Update it when you change those.
+
 ## Building with EAS
 
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.

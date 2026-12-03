@@ -3,9 +3,11 @@ import { Redis } from 'ioredis';
 import { createApp } from './app';
 import { createDb } from './db/client';
 import { loadEnv } from './env';
+import { DbPlayerStore } from './services/accounts';
 import { Leaderboards } from './services/leaderboards';
-import { DbPlayerDirectory } from './services/players';
+import { RedisRateLimiter } from './services/rate-limit';
 import { RedisRankStore } from './services/redis-rank-store';
+import { DbSessionStore } from './services/sessions';
 
 const log = (line: Record<string, unknown>) => console.log(JSON.stringify(line));
 
@@ -21,7 +23,10 @@ const rankStore = new RedisRankStore(redis);
 
 const app = createApp({
   leaderboards: new Leaderboards(rankStore),
-  players: new DbPlayerDirectory(database.db),
+  players: new DbPlayerStore(database.db),
+  sessions: new DbSessionStore(database.db),
+  limiter: new RedisRateLimiter(redis),
+  seedSecret: env.SEED_SECRET,
   health: { db: database.ping, redis: () => rankStore.ping() },
   corsOrigins: env.CORS_ORIGINS,
   version: env.version,
